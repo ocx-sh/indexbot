@@ -105,7 +105,7 @@ def classify_change(before: PackageRoot | None, after: PackageRoot) -> ChangeCla
     every governance field `product-context.md` lists is human-authored, so
     an owner-authored refresh PR must never silently carry a governance edit
     through auto-merge. Concretely: `repository`, `owners`, `status`,
-    `deprecated_message`, `created`, `upstream`, or `superseded_by` differing
+    `deprecated_message`, `created`, `upstream`, `superseded_by`, or `publishers` differing
     -> `"human-review-required"`, OR any tag present in both `before.tags`
     and `after.tags` has a different `yanked` or `ephemeral` value (G-05's
     expanded key set, ADR-4 disposition table; the marker is immutable) —
@@ -132,6 +132,7 @@ def classify_change(before: PackageRoot | None, after: PackageRoot) -> ChangeCla
         or before.created != after.created
         or before.upstream != after.upstream
         or before.superseded_by != after.superseded_by
+        or before.publishers != after.publishers
     )
     if governance_changed:
         return "human-review-required"

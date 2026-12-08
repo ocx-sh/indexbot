@@ -149,6 +149,13 @@ Functions (each raises `ValidationError` on failure, never returns a bool):
 
 - `check_name_matches_path(package_id: PackageId, root: PackageRoot) -> None`
   — G-02: `root.name == f"ocx.sh/{package_id.namespace}/{package_id.package}"`.
+- `check_publishers(root: PackageRoot) -> None` — no-op when
+  `root.publishers` is empty; otherwise every entry must be one the `ocx`
+  client can use (`ocx_trust/src/publishers.rs`): `kind` `keyless` or `key`,
+  only that kind's fields, string values, `claims` keys a known Fulcio name or
+  extension OID, and for `keyless` an `oidc_issuer` plus an `identity`,
+  `identity_regexp` or non-empty `claims`. Stricter than the client, which
+  drops what it does not recognise.
 - `check_superseded_by(root: PackageRoot) -> None` — no-op when
   `root.superseded_by is None`; otherwise the value must shape-validate as a
   `<namespace>/<package>` id (reusing this module's own `parse_package_id` —
@@ -545,7 +552,7 @@ def regenerate(
   before the first `announce` ever runs — `regenerate` never synthesizes a
   root from scratch).
 - Human-governed fields (`name`, `repository`, `owners`, `status`,
-  `deprecated_message`, `created`, `upstream`, `superseded_by`) are carried
+  `deprecated_message`, `created`, `upstream`, `superseded_by`, `publishers`) are carried
   over **verbatim** from `current` — never regenerated (G-09).
 - `desc`: pass `current.desc` unchanged when `core/desc.py` found no change,
   or the new `Desc` from a non-`None` `DescUpdate.desc` when it did.
@@ -609,7 +616,7 @@ def classify_change(before: PackageRoot | None, after: PackageRoot) -> ChangeCla
     `"human-review-required"`** — every governance field
     `product-context.md` lists is human-authored, never auto-mergeable.
     Concretely: `repository`, `owners`, `status`, `deprecated_message`,
-    `created`, `upstream`, or `superseded_by` differing -> `"human-review-required"`,
+    `created`, `upstream`, `superseded_by`, or `publishers` differing -> `"human-review-required"`,
     OR any tag present in both `before.tags` and `after.tags` has a
     different `yanked` or `ephemeral` value (G-05's expanded key set, ADR-4
     disposition table) — else `"refresh"`. A removed row stays `"refresh"`
@@ -1104,7 +1111,8 @@ form, never digested itself):**
   exactly: `name`, `repository`, `owners`, `status`, `deprecated_message`,
   `created`, `desc`, `upstream` (omitted entirely when `None` — schema
   forbids `null` there), `superseded_by` (omitted entirely when `None`,
-  identical omit-when-absent contract), `source` (same contract),
+  identical omit-when-absent contract), `publishers` (same contract, omitted
+  when empty), `source` (same contract),
   `variants` (same contract, and **omitted when empty**, never `[]` — the
   schema's `minItems: 1` refuses the other spelling, which is what keeps
   every root predating the field byte-identical so no announce rewrites it),

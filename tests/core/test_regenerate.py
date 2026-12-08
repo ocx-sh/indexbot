@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 from ocx_indexbot.core.observe import Observation
 from ocx_indexbot.core.regenerate import regenerate
@@ -189,3 +190,10 @@ def test_regenerate_keeps_the_ephemeral_marker_on_unchanged_and_moved_tags() -> 
 def test_regenerate_new_tag_is_durable() -> None:
     result = regenerate(_root({}), (_observation("1.0.0", _DIGEST_A),), None, FixedClock())
     assert result.tags["1.0.0"].ephemeral is False
+
+
+def test_regenerate_carries_publishers_over_verbatim() -> None:
+    pin = ({"kind": "keyless", "oidc_issuer": "https://i", "identity": "x"},)
+    current = replace(_root({}), publishers=pin)
+    result = regenerate(current, (), None, FixedClock(fixed="T1"))
+    assert result.publishers == pin

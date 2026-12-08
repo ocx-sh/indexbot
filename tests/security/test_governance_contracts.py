@@ -191,6 +191,12 @@ _G05_MUTATIONS: list[tuple[str, Callable[[PackageRoot], PackageRoot]]] = [
     ("deprecated_message", lambda r: replace(r, deprecated_message="gone")),
     ("superseded_by", lambda r: replace(r, superseded_by="kitware/cmake3")),
     (
+        "publishers",
+        lambda r: replace(
+            r, publishers=({"kind": "keyless", "oidc_issuer": "https://i", "identity": "x"},)
+        ),
+    ),
+    (
         "yanked",
         lambda r: replace(
             r,
@@ -213,7 +219,7 @@ def test_g05_governance_key_change_is_human_review(
     key: str, mutate: Callable[[PackageRoot], PackageRoot]
 ) -> None:
     """G-05 (Amendment A1 corrected key set): mutating any of
-    `{repository, owners, status, deprecated_message, superseded_by, yanked}`
+    `{repository, owners, status, deprecated_message, superseded_by, publishers, yanked}`
     forces `human-review-required` — plus `ephemeral`, immutable once
     committed (snapshot lifecycle ADR)."""
     base = _root(tags={"1.0.0": TagEntry(content=_DIGEST_A, observed=_TS)})

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 from ocx_indexbot.core.diff import classify_change, diff, tag_diff_summary
 from ocx_indexbot.core.observe import Observation
 from ocx_indexbot.model import (
@@ -239,3 +241,12 @@ def test_tag_diff_summary_names_removals_and_marker_changes() -> None:
         f"~snap-2 -> sha256:{'b' * 12}, snap-2: ephemeral marker removed, "
         "+snap-3 (ephemeral), -1.0.0, -snap-1 (ephemeral)"
     )
+
+
+def test_classify_change_publishers_diff_is_human_review() -> None:
+    before = _root({})
+    after = replace(
+        before, publishers=({"kind": "keyless", "oidc_issuer": "https://i", "identity": "x"},)
+    )
+    assert classify_change(before, after) == "human-review-required"
+    assert classify_change(after, replace(after, publishers=())) == "human-review-required"

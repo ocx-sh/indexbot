@@ -209,6 +209,106 @@ def check_superseded_by(root: PackageRoot, *, index_name: str, name_segments: in
         )
 
 
+_PUBLISHER_KINDS: Final[dict[str, frozenset[str]]] = {
+    "keyless": frozenset(
+        {"kind", "identity", "identity_regexp", "oidc_issuer", "claims", "sigstore"}
+    ),
+    "key": frozenset({"kind", "key_pem"}),
+}
+"""Allowed fields per `publishers[*].kind` — the `ocx` client's own set
+(`ocx_trust/src/publishers.rs`: `KEYLESS_FIELDS`, `KEY_FIELDS`)."""
+
+_CLAIM_NAMES: Final[frozenset[str]] = frozenset(
+    {
+        "issuer",
+        "build_signer_uri",
+        "build_signer_digest",
+        "runner_environment",
+        "source_repository_uri",
+        "source_repository_digest",
+        "source_repository_ref",
+        "source_repository_identifier",
+        "source_repository_owner_uri",
+        "source_repository_owner_identifier",
+        "build_config_uri",
+        "build_config_digest",
+        "build_trigger",
+        "run_invocation_uri",
+        "source_repository_visibility_at_signing",
+        "deployment_environment",
+        "token_subject",
+    }
+)
+"""Fulcio extension names the client resolves (`ocx_trust/src/claims.rs` NAMES)."""
+
+_CLAIM_OID_RE: Final[re.Pattern[str]] = re.compile(
+    r"^1\.3\.6\.1\.4\.1\.57264\.1\.(?!7$)[1-9][0-9]*$"
+)
+"""A raw Fulcio extension OID; arc 7 is not a claim."""
+
+
+def _publishers_from_raw(raw: object) -> tuple[dict[str, Any], ...]:
+    """The `publishers` value as stored: a non-empty array of objects, else
+    `ValidationError` (an empty array has no canonical spelling — the key is
+    omitted when there are no publishers)."""
+    items = cast("list[object]", raw) if isinstance(raw, list) else []
+    if not items or not all(isinstance(item, dict) for item in items):
+        raise ValidationError("publishers must be a non-empty array of objects")
+    return tuple(cast("list[dict[str, Any]]", items))
+
+
+def _check_publisher(index: int, entry: dict[str, Any]) -> None:
+    where = f"publishers[{index}]"
+    kind = entry.get("kind")
+    if not isinstance(kind, str):
+        raise ValidationError(f"{where} has no string `kind`")
+    allowed = _PUBLISHER_KINDS.get(kind)
+    if allowed is None:
+        raise ValidationError(
+            f"{where} has unknown kind {kind!r} (expected one of {sorted(_PUBLISHER_KINDS)})"
+        )
+    unknown = sorted(set(entry) - allowed)
+    if unknown:
+        raise ValidationError(f"{where} ({kind}) has unknown field(s): {', '.join(unknown)}")
+    for name, value in entry.items():
+        if name != "claims" and not isinstance(value, str):
+            raise ValidationError(f"{where}.{name} must be a string")
+    if kind == "key":
+        if "key_pem" not in entry:
+            raise ValidationError(f"{where} (key) has no `key_pem`")
+        return
+    if "oidc_issuer" not in entry:
+        raise ValidationError(f"{where} (keyless) has no `oidc_issuer`")
+    if "identity" in entry and "identity_regexp" in entry:
+        raise ValidationError(f"{where}: `identity` and `identity_regexp` are mutually exclusive")
+    claims_raw = entry.get("claims", {})
+    if not isinstance(claims_raw, dict):
+        raise ValidationError(f"{where}.claims must be an object")
+    claims = cast("dict[str, object]", claims_raw)
+    for key, expected in claims.items():
+        if not isinstance(expected, str):
+            raise ValidationError(f"{where}.claims.{key} must be a string")
+        if key not in _CLAIM_NAMES and _CLAIM_OID_RE.fullmatch(key) is None:
+            raise ValidationError(f"{where}.claims has unknown claim name {key!r}")
+    if "identity" not in entry and "identity_regexp" not in entry and not claims:
+        raise ValidationError(
+            f"{where} (keyless) needs `identity`, `identity_regexp` or non-empty `claims`"
+        )
+
+
+def check_publishers(root: PackageRoot) -> None:
+    """Every `root.publishers` entry must be one the `ocx` client can use.
+
+    Mirrors `ocx_trust/src/publishers.rs`, but stricter: the client drops an
+    entry it does not recognise (a newer ocx's), whereas a hand-authored root
+    naming one is almost certainly a typo that would silently narrow trust, so
+    it fails here. Empty `publishers` is a no-op. Regex/PEM contents are not
+    compiled here — the client is the authority on those.
+    """
+    for index, entry in enumerate(root.publishers):
+        _check_publisher(index, entry)
+
+
 _UPSTREAM_URL_SCHEMES: Final[frozenset[str]] = frozenset({"http", "https"})
 
 _TIMESTAMP_RE: Final[re.Pattern[str]] = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
@@ -703,6 +803,8 @@ def serialize_package_root(root: PackageRoot) -> bytes:
         data["upstream"] = _upstream_to_dict(root.upstream)
     if root.superseded_by is not None:
         data["superseded_by"] = root.superseded_by
+    if root.publishers:
+        data["publishers"] = list(root.publishers)
     if root.source is not None:
         data["source"] = root.source
     if root.variants:
@@ -746,6 +848,7 @@ def parse_package_root(raw: bytes) -> PackageRoot:
         upstream = None if upstream_raw is None else _upstream_from_dict(upstream_raw)
         superseded_by = data.get("superseded_by")
         source = data.get("source")
+        publishers = _publishers_from_raw(data["publishers"]) if "publishers" in data else ()
         # An absent key and an empty array both mean "no variants"; the
         # serializer only ever emits the former, so `[]` on the wire
         # round-trips to an omitted key. That normalization is deliberate —
@@ -770,6 +873,7 @@ def parse_package_root(raw: bytes) -> PackageRoot:
             desc=desc,
             upstream=upstream,
             superseded_by=superseded_by,
+            publishers=publishers,
             source=source,
             variants=variants,
             tags=tags,

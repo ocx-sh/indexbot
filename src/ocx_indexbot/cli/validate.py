@@ -38,6 +38,7 @@ from ocx_indexbot.core.validate_entry import (
     check_namespace_not_reserved,
     check_no_dangling_references,
     check_no_reserved_tags,
+    check_publishers,
     check_repository_allowlisted,
     check_repository_shape,
     check_superseded_by,
@@ -154,7 +155,7 @@ def _is_announce_shaped_update(root: PackageRoot, base_root: PackageRoot | None)
     second hand-rolled field list — the same predicate G-04/G-05 already use
     to decide the machine lane. That bounds the exemption to precisely the
     fields an announce touches: `repository`, `owners`, `status`,
-    `deprecated_message`, `created`, `upstream`, `superseded_by`, or a yank
+    `deprecated_message`, `created`, `upstream`, `superseded_by`, `publishers`, or a yank
     marker differing makes this `"human-review-required"`, so a fork PR that
     repoints a first-party root's `repository` (redirecting every future
     pull) or writes itself into `owners[]` is still rejected here, by a
@@ -257,6 +258,7 @@ def _validate_one(
 
         check_name_matches_path(package_id, root, index_name=policy.name)
         check_superseded_by(root, index_name=policy.name, name_segments=policy.name_segments)
+        check_publishers(root)
         check_upstream_repository_url_scheme(root)
         check_tag_timestamps_z_anchored(root)
         check_no_reserved_tags(root)

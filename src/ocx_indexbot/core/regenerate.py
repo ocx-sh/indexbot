@@ -107,6 +107,7 @@ def regenerate(
         desc=desc,
         upstream=current.upstream,
         superseded_by=current.superseded_by,
+        publishers=current.publishers,
         source=_source_of_latest_version(new_tags, observations),
         variants=(),
         tags=new_tags,
