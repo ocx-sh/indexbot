@@ -12,7 +12,7 @@ computes a new one and rebinds.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal
 
 Status = Literal["active", "deprecated", "yanked"]
 """`PackageRoot.status` (ADR-1 D2)."""
@@ -238,6 +238,12 @@ class PackageRoot:
     `upstream`'s omit-when-absent contract). When set, it names the
     successor package's `<namespace>/<package>` id.
 
+    `publishers` defaults to `()` — omitted entirely when empty. Human-governed
+    signer pins the `ocx` client reads to verify the package's signatures; each
+    entry is kept as the raw JSON object, shape-checked by
+    `core/validate_entry.check_publishers` against the client's own parser
+    (`ocx_trust/src/publishers.rs`). Carried over verbatim by `regenerate`.
+
     `source` defaults to `None` — the `org.opencontainers.image.source`
     annotation of the latest version's observed manifest
     (`core/observe.py` -> `core/regenerate.py`), i.e. the repository whose CI
@@ -268,6 +274,7 @@ class PackageRoot:
     desc: Desc | None
     upstream: Upstream | None = None
     superseded_by: str | None = None
+    publishers: tuple[dict[str, Any], ...] = ()
     source: str | None = None
     variants: tuple[str, ...] = ()
     tags: dict[str, TagEntry] = field(default_factory=_empty_tags)

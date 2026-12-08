@@ -1207,3 +1207,77 @@ def test_closure_counts_of_an_empty_root() -> None:
     assert validate_entry.closure_counts(_minimal_root(), {}) == validate_entry.ClosureCounts(
         referenced=0, missing=0, bad=0
     )
+
+
+# --- publishers --------------------------------------------------------------
+
+_KEYLESS = {
+    "kind": "keyless",
+    "oidc_issuer": "https://token.actions.githubusercontent.com",
+    "claims": {
+        "build_signer_uri": "https://github.com/o/r/.github/workflows/w.yml@refs/heads/main",
+        "source_repository_identifier": "1",
+    },
+}
+
+
+def test_publishers_round_trip_byte_canonical() -> None:
+    root = _minimal_root(publishers=(_KEYLESS, {"kind": "key", "key_pem": "PEM"}))
+    raw = validate_entry.serialize_package_root(root)
+    parsed = validate_entry.parse_package_root(raw)
+    assert parsed.publishers == root.publishers
+    assert validate_entry.serialize_package_root(parsed) == raw
+    validate_entry.check_publishers(parsed)  # no raise
+
+
+def test_publishers_omitted_when_empty() -> None:
+    raw = validate_entry.serialize_package_root(_minimal_root())
+    assert b"publishers" not in raw
+    assert validate_entry.parse_package_root(raw).publishers == ()
+
+
+@pytest.mark.parametrize("bad", [[], {}, "x", None, [1], [[]]])
+def test_parse_rejects_malformed_publishers_container(bad: object) -> None:
+    data = json.loads(validate_entry.serialize_package_root(_minimal_root()))
+    data["publishers"] = bad
+    with pytest.raises(ValidationError, match="publishers must be"):
+        validate_entry.parse_package_root(json.dumps(data).encode())
+
+
+_BAD_PUBLISHERS: list[tuple[dict[str, object], str]] = [
+    ({}, "no string `kind`"),
+    ({"kind": 3}, "no string `kind`"),
+    ({"kind": "x509"}, "unknown kind"),
+    ({**_KEYLESS, "extra": "1"}, "unknown field"),
+    ({"kind": "key", "key_pem": "P", "key": "f"}, "unknown field"),
+    ({"kind": "keyless", "oidc_issuer": 1, "identity": "x"}, "must be a string"),
+    ({"kind": "key"}, "no `key_pem`"),
+    ({"kind": "keyless", "identity": "x"}, "no `oidc_issuer`"),
+    (
+        {"kind": "keyless", "oidc_issuer": "i", "identity": "x", "identity_regexp": "y"},
+        "mutually exclusive",
+    ),
+    ({"kind": "keyless", "oidc_issuer": "i", "claims": []}, "claims must be an object"),
+    ({"kind": "keyless", "oidc_issuer": "i", "claims": {"issuer": 1}}, "must be a string"),
+    ({"kind": "keyless", "oidc_issuer": "i", "claims": {"nope": "1"}}, "unknown claim name"),
+    (
+        {"kind": "keyless", "oidc_issuer": "i", "claims": {"1.3.6.1.4.1.57264.1.7": "1"}},
+        "unknown claim name",
+    ),
+    ({"kind": "keyless", "oidc_issuer": "i"}, "needs `identity`"),
+    ({"kind": "keyless", "oidc_issuer": "i", "claims": {}}, "needs `identity`"),
+]
+
+
+@pytest.mark.parametrize(("entry", "message"), _BAD_PUBLISHERS)
+def test_check_publishers_rejects(entry: dict[str, object], message: str) -> None:
+    with pytest.raises(ValidationError, match=message):
+        validate_entry.check_publishers(_minimal_root(publishers=(entry,)))
+
+
+def test_check_publishers_accepts_oid_claim_and_identity() -> None:
+    entry = {"kind": "keyless", "oidc_issuer": "i", "claims": {"1.3.6.1.4.1.57264.1.9": "u"}}
+    validate_entry.check_publishers(_minimal_root(publishers=(entry,)))
+    validate_entry.check_publishers(
+        _minimal_root(publishers=({"kind": "keyless", "oidc_issuer": "i", "identity": "x"},))
+    )
