@@ -5,6 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2026-12-08
+
+### Added
+
+- --all validates every committed root *(validate)*
+- The review thread says who can release the MR and counts missing objects *(governance)*
+- Carry publishers on the package root, human-lane on change *(root)*
+
+### Documentation
+
+- A thread-resolving author with merge rights can bypass the human lane *(ci)*
+
+### Fixed
+
+- Serve yanked tags' objects *(render)*
+- Refuse mismatched objects and quarantine packages with dangling references *(render)*
+- One malformed root is skipped with its path instead of failing the render *(render)*
+- Check a tag's object before asking the registry *(reconcile)*
+- Report skipped registry checks on success; reconcile checks ownership *(validate-pr)*
+- Validate a package when only its objects change or are deleted *(validate-pr)*
+- Human-review MRs confined to p/** get a head pipeline *(gitlab)*
+- G-19 requires every account that pushed to the MR to own the package *(governance)*
+- Warn when required GitLab merge settings are off *(governance-poll)*
+- Bump msgpack to 1.2.4 for CVE-2026-114613 *(deps)*
+- Bump filelock past published advisories *(deps)*
+
 ## [0.6.3] - 2026-09-30
 
 ### Added
@@ -172,6 +198,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bump locked pip to 26.2.1 for PYSEC-2026-3721 (#718)
 - Apply index-side review findings (round 1) (#720)
 - Wheel:check failed because its search succeeded *(ci)*
+[0.7.0]: https://github.com/ocx-sh/indexbot/compare/v0.6.3..v0.7.0
 [0.6.3]: https://github.com/ocx-sh/indexbot/compare/v0.6.2..v0.6.3
 [0.6.2]: https://github.com/ocx-sh/indexbot/compare/v0.6.1..v0.6.2
 [0.6.1]: https://github.com/ocx-sh/indexbot/compare/v0.6.0..v0.6.1
