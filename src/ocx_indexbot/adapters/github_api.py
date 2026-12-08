@@ -27,6 +27,7 @@ only if none exists, and only PATCH title/body when they actually differ
 from __future__ import annotations
 
 import base64
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Final, cast
@@ -135,6 +136,10 @@ _COMMITS_ENDPOINT_CAP: Final[int] = 250
 when it stops. A list that long may be missing the commit that matters, so
 `list_pushers` refuses it rather than report a set that looks complete."""
 
+# Exactly `owner/name` in GitHub's alphabet; `.` and `..` are no segment.
+_REPO_FULL_NAME: Final[re.Pattern[str]] = re.compile(
+    r"(?!\.{1,2}/)[A-Za-z0-9_.-]+/(?!\.{1,2}$)[A-Za-z0-9_.-]+"
+)
 _PUSH_ACTIVITIES: Final[frozenset[str]] = frozenset({"push", "force_push", "branch_creation"})
 """The `activity_type` values of `GET /repos/{o}/{r}/activity` that put commits
 on a branch. `branch_deletion`, `pr_merge` and `merge_queue_merge` move no
@@ -532,7 +537,7 @@ class GitHubApi:
         owner's email and be read as the owner. They stay in the set only
         because more names can only send the change to a person. The
         authority is `GET /repos/{o}/{r}/activity?ref=refs/heads/<branch>`
-        (List repository activities): GitHub records the `actor` of every
+        on the head repository (List repository activities): GitHub records the `actor` of every
         `push`, `force_push` and `branch_creation` itself. The branch name is
         reused across pull requests, so an activity counts when it happened
         since this pull request opened **or** when its `after` is one of the
@@ -549,8 +554,11 @@ class GitHubApi:
         land in the human lane too, which is the safe direction.
 
         The PR is re-read here and `None` returned unless its head and base
-        are still the revisions the gate judged and it is not from a fork:
-        the commits of a fork are not served as the base repository's. A
+        are still the revisions the gate judged and its head repository still
+        exists with a usable `owner/name`. For a fork the activity feed is
+        read from that head repository, where the pushes happened; the
+        commits and the timeline are the base repository's, which serves a
+        fork's commits under the pull request. A
         transient failure (429, 5xx, network) is raised, not answered `None`:
         "run me again" must not be confused with "ask a person".
         """
@@ -559,11 +567,17 @@ class GitHubApi:
             head_repo: Mapping[str, Any] = payload["head"].get("repo") or {}
             base_repo: Mapping[str, Any] = payload["base"].get("repo") or {}
             head_ref, created_at = payload["head"]["ref"], payload["created_at"]
+            feed_repo = (
+                f"{self.owner}/{self.repo}"
+                if head_repo.get("id") == base_repo.get("id")
+                else head_repo.get("full_name")
+            )
             if (
                 payload["head"]["sha"] != head_sha
                 or payload["base"]["sha"] != base_sha
                 or head_repo.get("id") is None
-                or head_repo.get("id") != base_repo.get("id")
+                or not isinstance(feed_repo, str)
+                or _REPO_FULL_NAME.fullmatch(feed_repo) is None
                 or not isinstance(head_ref, str)
                 or not head_ref
                 or not isinstance(created_at, str)
@@ -584,8 +598,11 @@ class GitHubApi:
                 if event.get("event") == "head_ref_force_pushed"
             )
             commit_shas = {commit["sha"] for commit in commits}
+            # A fork's pushes are in the fork's feed, not the base's; GitHub
+            # records the actor in either, so the feed read is the head repo's.
             activities = self._paginate(
-                self._repo_url("activity"), {"ref": f"refs/heads/{head_ref}"}
+                self._url_in(feed_repo, "activity"),
+                {"ref": f"refs/heads/{head_ref}"},
             )
             opened = _timestamp(created_at)
             pushes = [
@@ -705,8 +722,11 @@ class GitHubApi:
         return _http.client(headers=self._headers(), timeout=self.timeout, forge=_FORGE)
 
     def _repo_url(self, *segments: str) -> str:
+        return self._url_in(f"{self.owner}/{self.repo}", *segments)
+
+    def _url_in(self, full_name: str, *segments: str) -> str:
         quoted = "/".join(quote(segment, safe="") for segment in segments)
-        return f"{self.base_url}/repos/{self.owner}/{self.repo}/{quoted}"
+        return f"{self.base_url}/repos/{full_name}/{quoted}"
 
     def _check_transient(self, response: httpx.Response) -> None:
         """`adapters/_http.check_transient` under this adapter's label — the

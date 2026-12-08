@@ -54,8 +54,11 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
+import httpx
 import pytest
+import respx
 
+from ocx_indexbot.adapters.github_api import GitHubApi
 from ocx_indexbot.cli import governance_check, reconcile
 from ocx_indexbot.cli import render as cli_render
 from ocx_indexbot.core.anomaly import AnomalyFinding, check_tag_mutations
@@ -670,6 +673,64 @@ def _refresh_pr_github(
         author_id=author_id,
     )
     return FakeGitHub(files=files, pull_request_info={1: info}, pushers={1: pushers})
+
+
+class _ForkFeedGitHub(FakeGitHub):
+    """`FakeGitHub` whose pusher set comes from the real adapter reading a
+    fork PR, so the gate is judged on what the forge's activity feed says."""
+
+    def list_pushers(
+        self, pr_number: int, *, base_sha: str, head_sha: str
+    ) -> tuple[int, ...] | None:
+        api = GitHubApi(owner="ocx-sh", repo="index", token="t")  # noqa: S106 - fixture
+        return api.list_pushers(pr_number, base_sha=base_sha, head_sha=head_sha)
+
+
+def _fork_refresh_github(*, fork_pushers: tuple[int, ...]) -> FakeGitHub:
+    fake = _refresh_pr_github(author_id=1)
+    github = _ForkFeedGitHub(files=fake.files, pull_request_info=fake.pull_request_info)
+    repo = "https://api.github.com/repos/ocx-sh/index"
+    respx.get(f"{repo}/pulls/1").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "head": {
+                    "sha": "head-sha",
+                    "ref": "announce",
+                    "repo": {"id": 6, "full_name": "ocx-contrib/index"},
+                },
+                "base": {"sha": "base-sha", "repo": {"id": 5}},
+                "created_at": "2026-08-25T10:00:00Z",
+            },
+        )
+    )
+    respx.get(f"{repo}/pulls/1/commits").mock(return_value=httpx.Response(200, json=[]))
+    respx.get(f"{repo}/issues/1/timeline").mock(return_value=httpx.Response(200, json=[]))
+    respx.get("https://api.github.com/repos/ocx-contrib/index/activity").mock(
+        return_value=httpx.Response(
+            200,
+            json=[
+                {
+                    "activity_type": "push",
+                    "timestamp": "2026-08-25T11:00:00Z",
+                    "after": "head-sha",
+                    "actor": {"id": actor},
+                }
+                for actor in fork_pushers
+            ],
+        )
+    )
+    return github
+
+
+@respx.mock
+def test_g19_fork_pr_is_machine_lane_when_only_owners_pushed_to_the_fork(
+    _github_output: Path,
+) -> None:
+    """G-19 on a fork PR: the pushers are read from the fork's own activity
+    feed, so an owner-only fork passes and a foreign pusher falls back."""
+    assert _disposition_of(_fork_refresh_github(fork_pushers=(1,))) == "success"
+    assert _disposition_of(_fork_refresh_github(fork_pushers=(1, 999))) == "pending"
 
 
 def _disposition_of(github: FakeGitHub) -> str:

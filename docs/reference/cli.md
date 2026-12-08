@@ -217,11 +217,13 @@ between the two lanes and nothing else:
 
 A pusher is an account the forge records as having pushed to the branch: on
 GitHub the actor of a push, force-push or branch creation in the repository
-activity feed, plus the author and committer of its commits and whoever
+activity feed of the repository the branch lives in (the fork, for a fork
+pull request), plus the author and committer of its commits and whoever
 force-pushed it; on GitLab the author of a push event on the source branch. A
 push counts when it happened since the pull request opened, or when its tip is
 one of the pull request's commits, so a push made before the owner opened it
-is still counted. A fork, a forge that cannot identify one of them, a push
+is still counted. A forge that cannot identify one of them, a deleted fork or
+a head repository without a usable `owner/name`, a push
 whose time cannot be read, a GitHub head no counted push put on the branch,
 an activity or event feed longer than 100 pages, or a refused lookup sends
 the change to a person. So does GitHub's own `web-flow`

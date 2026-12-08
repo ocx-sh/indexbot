@@ -437,8 +437,8 @@ class ForgePort(Protocol):
         `list_approvals` documents.
 
         `None` is the fail-closed answer and the caller sends it to the human
-        lane. It means any of: a fork (its commits are the fork's, and the
-        forge exposes no pusher list for them), a head or base that is no
+        lane. It means any of: a head repository that no longer exists or has
+        no usable `owner/name` (a deleted fork), on GitLab any fork, a head or base that is no
         longer `head_sha`/`base_sha` (the decision is stale), an account the
         forge reports without an id, or a request the forge refused. A
         transient failure (rate limit, 5xx, network) is **raised** as
@@ -447,8 +447,9 @@ class ForgePort(Protocol):
         forge knows of" — and is what an adapter reports only when it
         actually read the whole set.
 
-        Each forge reads the push record it keeps: GitHub the repository
-        activity feed (`push`, `force_push`, `branch_creation` actors) plus
+        Each forge reads the push record it keeps: GitHub the activity feed of
+        the head repository, which for a fork is the fork (`push`,
+        `force_push`, `branch_creation` actors) plus
         the commits' author and committer and the actors of forced pushes;
         GitLab the push events on the source branch. A push counts when it
         happened since the PR/MR opened or when its tip is one of the PR/MR's
