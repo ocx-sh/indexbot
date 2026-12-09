@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] - 2026-12-09
+
+### Added
+
+- Check-expiry command warns before a signed catalog lapses
+
+### Fixed
+
+- Read a fork PR's pushers from the head repository's activity feed *(governance)*
+
 ## [0.7.0] - 2026-12-08
 
 ### Added
@@ -198,6 +208,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bump locked pip to 26.2.1 for PYSEC-2026-3721 (#718)
 - Apply index-side review findings (round 1) (#720)
 - Wheel:check failed because its search succeeded *(ci)*
+[0.8.0]: https://github.com/ocx-sh/indexbot/compare/v0.7.0..v0.8.0
 [0.7.0]: https://github.com/ocx-sh/indexbot/compare/v0.6.3..v0.7.0
 [0.6.3]: https://github.com/ocx-sh/indexbot/compare/v0.6.2..v0.6.3
 [0.6.2]: https://github.com/ocx-sh/indexbot/compare/v0.6.1..v0.6.2
