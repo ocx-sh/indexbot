@@ -1326,7 +1326,7 @@ def _pushers_pr(
     *,
     head: str = "head-sha",
     base: str = "base-sha",
-    head_repo: dict[str, Any] | None = {"id": 5},  # noqa: B006 - read-only fixture default
+    head_repo: dict[str, Any] | None = {"id": 5, "full_name": "ocx-sh/index"},  # noqa: B006 - read-only fixture default
     base_repo_id: int = 5,
     head_ref: object = "announce-branch",
     created_at: object = _PR_OPENED,
@@ -1453,9 +1453,19 @@ def test_list_pushers_follows_pagination_on_every_endpoint() -> None:
 @pytest.mark.parametrize(
     ("pr_kwargs"),
     [
-        {"head_repo": {"id": 6}},
         {"head_repo": None},
         {"head_repo": {}},
+        {"head_repo": {"id": 6}},
+        {"head_repo": {"id": 6, "full_name": None}},
+        {"head_repo": {"id": 6, "full_name": 7}},
+        {"head_repo": {"id": 6, "full_name": "ocx-contrib"}},
+        {"head_repo": {"id": 6, "full_name": "a/b/c"}},
+        {"head_repo": {"id": 6, "full_name": "../index"}},
+        {"head_repo": {"id": 6, "full_name": "ocx-contrib/.."}},
+        {"head_repo": {"id": 6, "full_name": "ocx-contrib/in dex"}},
+        {"head_repo": {"id": 6, "full_name": "ocx-contrib/index?x=1"}},
+        {"head_repo": {"id": 6, "full_name": "/index"}},
+        {"head_repo": {"id": 6, "full_name": "ocx-contrib/"}},
         {"head": "moved-sha"},
         {"base": "moved-base"},
         {"head_ref": None},
@@ -1463,9 +1473,19 @@ def test_list_pushers_follows_pagination_on_every_endpoint() -> None:
         {"created_at": None},
     ],
     ids=[
-        "fork",
         "deleted-fork",
         "repo-without-id",
+        "fork-without-full-name",
+        "fork-null-full-name",
+        "fork-non-str-full-name",
+        "fork-one-segment",
+        "fork-three-segments",
+        "fork-dotdot-owner",
+        "fork-dotdot-name",
+        "fork-space",
+        "fork-query",
+        "fork-empty-owner",
+        "fork-empty-name",
         "head-moved",
         "base-moved",
         "no-head-ref",
@@ -1477,14 +1497,57 @@ def test_list_pushers_follows_pagination_on_every_endpoint() -> None:
 def test_list_pushers_is_none_when_the_pull_request_is_not_the_one_judged(
     pr_kwargs: dict[str, Any],
 ) -> None:
-    """A fork's commits and a moved head are not the revision the gate judged;
-    the commits endpoint is never asked, so there is nothing to mistake for the
-    answer."""
+    """A moved head, a deleted fork or a head repository without a usable
+    `owner/name` is not the revision the gate judged; the commits endpoint is
+    never asked, so there is nothing to mistake for the answer."""
     _pushers_pr(**pr_kwargs)
     commits = _mock_commits([_commit({"id": 1}, {"id": 1})])
 
     assert _pushers() is None
     assert not commits.called
+
+
+_FORK = {"id": 6, "full_name": "ocx-contrib/index"}
+_FORK_ACTIVITY = "https://api.github.com/repos/ocx-contrib/index/activity"
+
+
+def _mock_fork_activity(entries: list[dict[str, Any]]) -> respx.Route:
+    return respx.get(_FORK_ACTIVITY).mock(return_value=httpx.Response(200, json=entries))
+
+
+@respx.mock
+def test_list_pushers_reads_a_fork_pull_requests_activity_from_the_head_repository() -> None:
+    _pushers_pr(head_repo=_FORK)
+    _mock_commits([_commit({"id": 1}, {"id": 1})])
+    _mock_timeline([])
+    base_feed = _mock_activity([])
+    fork_feed = _mock_fork_activity([_head_push(1)])
+
+    assert _pushers() == (1,)
+    assert fork_feed.calls.last.request.url.params["ref"] == "refs/heads/announce-branch"
+    assert not base_feed.called
+
+
+@respx.mock
+def test_list_pushers_names_a_non_owner_who_pushed_to_the_fork() -> None:
+    _pushers_pr(head_repo=_FORK)
+    _mock_commits([_commit({"id": 1}, {"id": 1})])
+    _mock_timeline([])
+    _mock_fork_activity([_head_push(1), _activity({"id": 999})])
+
+    assert _pushers() == (1, 999)
+
+
+@respx.mock
+def test_list_pushers_is_none_when_the_fork_feed_has_no_push_of_the_head() -> None:
+    _pushers_pr(head_repo=_FORK)
+    _mock_commits([_commit({"id": 1}, {"id": 1})])
+    _mock_timeline([])
+    _mock_fork_activity([_activity({"id": 1})])
+    # The base feed carrying the head must not stand in for the fork's.
+    _mock_activity([_head_push(1)])
+
+    assert _pushers() is None
 
 
 @pytest.mark.parametrize(

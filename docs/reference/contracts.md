@@ -1013,11 +1013,13 @@ your module's `run` function and its own tests, leave wiring to WP2-M.
   numeric forge id (`PullRequestInfo.author_id`, §3), and that of every other
   account that pushed to the PR (`ForgePort.list_pushers`: GitHub — the
   `actor` of every `push`/`force_push`/`branch_creation` in
-  `GET /repos/{o}/{r}/activity?ref=refs/heads/<head>`, plus commit authors and
+  `GET /repos/{o}/{r}/activity?ref=refs/heads/<head>` of the PR's **head**
+  repository (the fork, for a fork PR), plus commit authors and
   committers and `head_ref_force_pushed` actors; GitLab — push events on the
   source branch; an activity or event counts when it is newer than the PR/MR
-  or its tip is one of the PR/MR's commits; `None` for a fork, an
-  unidentified account, a moved head, a refused request, an activity or event
+  or its tip is one of the PR/MR's commits; `None` for a GitHub head
+  repository that is gone or has no usable `owner/name` (a deleted fork), a
+  GitLab fork, an unidentified account, a moved head, a refused request, an activity or event
   feed past the 100-page cap, a GitHub push with no readable timestamp, a
   GitHub feed with no counted push of the judged head, or a GitLab bulk push
   event with no ref anywhere in the fetched window, which counts as a failure, so GitHub's
