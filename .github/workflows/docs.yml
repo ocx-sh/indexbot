@@ -49,7 +49,7 @@ jobs:
         with:
           # Auto-enable Pages on first run + select GitHub Actions as source.
           enablement: true
-      - uses: ocx-sh/setup-ocx@25fa771f8572572dc64528db89560de68a163a0e  # v1
+      - uses: ocx-sh/setup-ocx@808def05c25eb1e127026591d3dedcf104183821  # v1.4.2
       - name: Build docs (strict)
         run: task docs:build
       - name: Upload Pages artifact
