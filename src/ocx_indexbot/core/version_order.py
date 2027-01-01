@@ -25,7 +25,8 @@ _VERSION_RE: Final[re.Pattern[str]] = re.compile(
 _OCX_VERSION_RE: Final[re.Pattern[str]] = re.compile(
     r"^(?:([a-z][a-z0-9.]*)-)?(?:0|[1-9][0-9]*)"
     r"(?:\.(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)"
-    r"(?:-[0-9a-zA-Z]+)?(?:[_+]([0-9a-zA-Z]+))?)?)?$"
+    r"(?:-[0-9a-zA-Z]+(?:\.[0-9a-zA-Z]+)*)?"
+    r"(?:[_+]([0-9a-zA-Z]+(?:\.[0-9a-zA-Z]+)*))?)?)?$"
 )
 """The *whole* version grammar, as `Version::parse` in
 `crates/ocx_lib/src/package/version.rs` spells it — prerelease and build
