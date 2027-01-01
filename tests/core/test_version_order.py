@@ -33,6 +33,23 @@ def test_is_build_pinned_version_true_for_plus_separator() -> None:
     assert is_build_pinned_version("3.28.1+20260216120000") is True
 
 
+def test_is_build_pinned_version_true_for_dotted_identifiers() -> None:
+    # ocx drops a build as a whole, so `3.28.1_9.1` never moves `3.28.1_9`:
+    # both are pinned.
+    for tag in ("3.28.1_9.1", "1.0.0-rc.1_9", "1.0.0-rc.1_9.1", "slim-3.12.13_2027.01.02"):
+        assert is_build_pinned_version(tag) is True, tag
+
+
+def test_is_build_pinned_version_false_for_dotted_prerelease() -> None:
+    # `1.0.0-rc.1` is the cascade target of `1.0.0-rc.1_<build>`.
+    assert is_build_pinned_version("1.0.0-rc.1") is False
+
+
+def test_is_build_pinned_version_false_for_malformed_dots() -> None:
+    for tag in ("3.28.1_9.", "3.28.1_.9", "3.28.1_9..1", "1.0.0-rc._9", "3.28_9.1"):
+        assert is_build_pinned_version(tag) is False, tag
+
+
 def test_is_build_pinned_version_false_for_rolling_patch() -> None:
     # The regression this whole predicate was inverted on: `3.28.1` is the
     # rolling target a `3.28.1_<build>` push repoints. Flagging it would file
